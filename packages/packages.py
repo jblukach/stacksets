@@ -15,6 +15,7 @@ def handler(event, context):
     packages = []
     packages.append('beautifulsoup4')
     packages.append('dnspython')
+    packages.append('duckdb')
     packages.append('fastmcp')
     packages.append('mangum')
     packages.append('maxminddb')
