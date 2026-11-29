@@ -23,18 +23,19 @@ The packages Lambda builds a Lambda layer zip for each of the following librarie
 
 - `beautifulsoup4`
 - `dnspython`
+- `duckdb`
 - `fastmcp`
-- `geoip2`
 - `mangum`
 - `maxminddb`
 - `netaddr`
-- `redis`
 - `requests`
 - `smart_open[s3]`
 - `uv`
 - `whoisit`
 
 To add or remove packages, edit `packages/packages.py`.
+
+The GitHub Actions workflow deploys CDK changes on pushes to `main` and monthly at 02:00 UTC.
 
 ## Organization Template
 
