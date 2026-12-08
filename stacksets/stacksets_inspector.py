@@ -31,7 +31,7 @@ class StacksetsInspector(Stack):
                 self, package,
                 function_name = package,
                 description = datetime.datetime.now().strftime('%Y-%m-%d')+' deployment',
-                runtime = _lambda.Runtime.PYTHON_3_15,
+                runtime = _lambda.Runtime.PYTHON_3_13,
                 architecture = _lambda.Architecture.ARM_64,
                 code = _lambda.Code.from_inline('def handler(event, context):\n    return None\n'),
                 handler = 'index.handler',

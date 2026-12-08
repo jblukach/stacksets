@@ -34,7 +34,7 @@ class StacksetsLayers(Stack):
                     _lambda.Architecture.ARM_64
                 ],
                 compatible_runtimes = [
-                    _lambda.Runtime.PYTHON_3_15
+                    _lambda.Runtime.PYTHON_3_13
                 ],
                 removal_policy = RemovalPolicy.DESTROY
             )

@@ -28,6 +28,9 @@ class LayersInspectorTest(unittest.TestCase):
             cls.layers = json.loads((Path(output) / 'StacksetsLayers.template.json').read_text())
             cls.packages = json.loads((Path(output) / 'StacksetsPackages.template.json').read_text())
             cls.inspector = json.loads((Path(output) / 'StacksetsInspector.template.json').read_text())
+            cls.notifications = json.loads(
+                (Path(output) / 'StacksetsNotifications.template.json').read_text()
+            )
             cls.organization = json.loads((Path(output) / 'StacksetsOrganization.template.json').read_text())
 
     def test_six_package_layers(self):
@@ -42,7 +45,7 @@ class LayersInspectorTest(unittest.TestCase):
                 'S3Bucket': 'packages-use2-lukach-io', 'S3Key': name + '.zip'
             })
             self.assertEqual(layer['CompatibleArchitectures'], ['arm64'])
-            self.assertEqual(layer['CompatibleRuntimes'], ['python3.15'])
+            self.assertEqual(layer['CompatibleRuntimes'], ['python3.13'])
 
     def test_inspector_functions_reference_each_layer_and_are_not_excluded(self):
         artifacts = self.manifest['artifacts']
@@ -58,7 +61,7 @@ class LayersInspectorTest(unittest.TestCase):
         referenced = set()
         for logical_id, function in functions.items():
             props = function['Properties']
-            self.assertEqual(props['Runtime'], 'python3.15')
+            self.assertEqual(props['Runtime'], 'python3.13')
             self.assertEqual(props['Architectures'], ['arm64'])
             self.assertNotIn('InspectorExclusion', {tag['Key'] for tag in props['Tags']})
             self.assertEqual(len(props['Layers']), 1)
@@ -85,8 +88,41 @@ class LayersInspectorTest(unittest.TestCase):
         for template in (self.packages, self.organization):
             function = next(resource for resource in template['Resources'].values()
                             if resource['Type'] == 'AWS::Lambda::Function')
+            self.assertEqual(function['Properties']['Runtime'], 'python3.13')
             self.assertIn({'Key': 'InspectorExclusion', 'Value': 'LambdaStandardScanning'},
                           function['Properties']['Tags'])
+
+    def test_inspector_findings_are_sent_to_sns(self):
+        resources = self.notifications['Resources']
+        topics = [
+            resource for resource in resources.values()
+            if resource['Type'] == 'AWS::SNS::Topic'
+        ]
+        rules = [
+            resource for resource in resources.values()
+            if resource['Type'] == 'AWS::Events::Rule'
+        ]
+
+        self.assertEqual(len(topics), 1)
+        self.assertEqual(topics[0]['Properties']['TopicName'], 'stacksets-inspector-findings')
+        self.assertEqual(len(rules), 1)
+        self.assertEqual(rules[0]['Properties']['EventPattern'], {
+            'source': ['aws.inspector2'],
+            'detail-type': ['Inspector2 Finding']
+        })
+        self.assertEqual(len(rules[0]['Properties']['Targets']), 1)
+        topic_id = next(
+            logical_id for logical_id, resource in resources.items()
+            if resource['Type'] == 'AWS::SNS::Topic'
+        )
+        self.assertEqual(
+            rules[0]['Properties']['Targets'][0]['Arn'],
+            {'Ref': topic_id}
+        )
+        self.assertEqual(
+            self.notifications['Outputs']['InspectorFindingsTopicArn']['Value'],
+            {'Ref': topic_id}
+        )
 
 
 if __name__ == '__main__':

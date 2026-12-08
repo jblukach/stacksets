@@ -18,7 +18,7 @@ class PackagesTest(unittest.TestCase):
 
         with (
             patch.dict(os.environ, {'USE1': 'use1', 'USE2': 'use2', 'USW2': 'usw2'}),
-            patch.object(sys, 'executable', '/var/lang/bin/python3.15'),
+            patch.object(sys, 'executable', '/var/lang/bin/python3.13'),
             patch.object(module.shutil, 'which', return_value='/opt/python/bin/uv'),
             patch.object(module.os, 'system'),
             patch.object(module.os, 'walk', return_value=[]),
@@ -30,7 +30,7 @@ class PackagesTest(unittest.TestCase):
         install_calls = [call.args[0] for call in run.call_args_list if 'install' in call.args[0]]
         self.assertTrue(install_calls)
         for command in install_calls:
-            self.assertEqual(command[command.index('--python') + 1], '/var/lang/bin/python3.15')
+            self.assertEqual(command[command.index('--python') + 1], '/var/lang/bin/python3.13')
 
 
 if __name__ == '__main__':

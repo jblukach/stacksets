@@ -13,6 +13,7 @@ AWS CDK Python app that provides two organization-wide automations and a GitHub 
 | `StacksetsPackages` | us-east-2 | Lambda that builds Python Lambda layers and uploads them to the three regional buckets |
 | `StacksetsLayers` | us-east-2 | Publishes six package layers from the regional bucket |
 | `StacksetsInspector` | us-east-2 | Seven minimal Lambda functions, each using one package layer for Inspector scanning |
+| `StacksetsNotifications` | us-east-2 | Routes all Inspector finding events to an SNS topic |
 | `StacksetsStack` | us-east-2 | GitHub Actions OIDC provider and IAM role for CI/CD deployments |
 
 The app's tags are also applied to each CloudFormation stack, so CloudFormation can propagate them to supported resources, including CDK-generated custom-resource handlers. The inspector stack omits the `InspectorExclusion` stack tag so its seven Lambda functions can be scanned; its execution role retains the tag.
@@ -23,7 +24,7 @@ Both Lambdas run every **Sunday at 10:00 UTC**.
 
 ## Published Packages
 
-The packages Lambda builds a Lambda layer zip for each of the following libraries using its current Python runtime (Python 3.15, ARM64) and uploads it to all three regional buckets:
+The packages Lambda builds a Lambda layer zip for each of the following libraries using its current Python runtime (Python 3.13, ARM64) and uploads it to all three regional buckets:
 
 - `dnspython`
 - `duckdb`
@@ -38,6 +39,10 @@ To add or remove packages, edit `packages/packages.py`.
 `StacksetsLayers` publishes the six non-`uv` layers from `packages-use2-lukach-io`; the `uv` layer remains in `StacksetsPackages`. Each inspector function is named for its package and attaches the corresponding layer. Layer and inspector function descriptions change daily, so a deployment on a later day publishes new versions from the current S3 objects and updates the functions; uploading an object alone does not update a layer. Ensure all seven package zips exist in the bucket before deploying.
 
 The GitHub Actions workflow deploys CDK changes on pushes to `main` and every Sunday at 11:00 UTC (`0 11 * * 0`).
+
+## Inspector Finding Notifications
+
+`StacksetsNotifications` creates a standard SNS topic and an EventBridge rule in us-east-2. The rule forwards all Amazon Inspector finding events, including finding updates, without filtering by severity or status. After deployment, add the `InspectorFindingsTopicArn` stack output to your Amazon Q Developer in chat applications channel notification settings. This stack receives events from this account in us-east-2 only.
 
 ## Organization Template
 
@@ -121,6 +126,7 @@ stacksets/
   stacksets_bucketuse2.py           S3 bucket stack — us-east-2
   stacksets_bucketusw2.py           S3 bucket stack — us-west-2
   stacksets_inspector.py            Inspector Lambda stack
+  stacksets_notifications.py       Inspector findings SNS notifications
   stacksets_layers.py               Package layers stack
   stacksets_organization.py         Organization Lambda stack
   stacksets_packages.py             Packages Lambda stack
@@ -133,14 +139,17 @@ stacksets/
 flowchart LR
   EV[Sunday 10:00 UTC]
 
-  EV --> LP[Packages Lambda\nPython 3.15 ARM64]
-  EV --> LO[Organization Lambda\nPython 3.15 ARM64]
+  EV --> LP[Packages Lambda\nPython 3.13 ARM64]
+  EV --> LO[Organization Lambda\nPython 3.13 ARM64]
 
   LP -->|layer zips| B1[packages-use1-lukach-io\nus-east-1]
   LP -->|layer zips| B2[packages-use2-lukach-io\nus-east-2]
   LP -->|layer zips| B3[packages-usw2-lukach-io\nus-west-2]
   B2 --> L[Package layers]
   L --> I[Inspector Lambda functions]
+  AF[Inspector finding events\nus-east-2] --> EB[EventBridge rule]
+  EB --> SNS[Inspector findings SNS topic]
+  SNS --> CHAT[Chat channel\nmanual setup]
 
   LO -->|organization.yaml| DS[stacksets-deployment-lukach-io]
   DS --> SS[CloudFormation StackSets]
