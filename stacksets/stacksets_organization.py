@@ -2,6 +2,7 @@ from aws_cdk import (
     Duration,
     RemovalPolicy,
     Stack,
+    Aws,
     aws_events as _events,
     aws_events_targets as _targets,
     aws_iam as _iam,
@@ -42,7 +43,8 @@ class StacksetsOrganization(Stack):
         role.add_to_policy(
             _iam.PolicyStatement(
                 actions = [
-                    's3:PutObject'
+                    's3:PutObject',
+                    's3:GetObject'
                 ],
                 resources = [
                     bucket.arn_for_objects('*')
@@ -55,9 +57,36 @@ class StacksetsOrganization(Stack):
                 actions = [
                     'organizations:DescribeOrganization',
                     'organizations:ListAccounts',
+                    'organizations:ListDelegatedAdministrators',
                 ],
                 resources = [
                     '*'
+                ]
+            )
+        )
+
+        role.add_to_policy(
+            _iam.PolicyStatement(
+                actions = [
+                    'ssm:GetParameter'
+                ],
+                resources = [
+                    'arn:'+Aws.PARTITION+':ssm:us-east-2:'+self.account+':parameter/organization/ou'
+                ]
+            )
+        )
+
+        role.add_to_policy(
+            _iam.PolicyStatement(
+                actions = [
+                    'cloudformation:UpdateStackSet'
+                ],
+                resources = [
+                    'arn:'+Aws.PARTITION+':cloudformation:us-east-2:*:stackset/organizations:*',
+                    'arn:'+Aws.PARTITION+':cloudformation::*:stackset-target/organizations:*/*',
+                    'arn:'+Aws.PARTITION+':cloudformation:us-east-1::type/resource/AWS-SSM-Parameter',
+                    'arn:'+Aws.PARTITION+':cloudformation:us-east-2::type/resource/AWS-SSM-Parameter',
+                    'arn:'+Aws.PARTITION+':cloudformation:us-west-2::type/resource/AWS-SSM-Parameter'
                 ]
             )
         )

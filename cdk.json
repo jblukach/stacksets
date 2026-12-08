@@ -96,7 +96,7 @@
     "@aws-cdk/core:defaultCrossStackReferences": "weak",
     "@aws-cdk/core:enableAdditionalMetadataCollection": true,
     "@aws-cdk/core:enablePartitionLiterals": true,
-    "@aws-cdk/core:explicitStackTags": true,
+    "@aws-cdk/core:explicitStackTags": false,
     "@aws-cdk/core:includePrefixInUniqueNameGeneration": true,
     "@aws-cdk/core:target-partitions": [
       "aws",

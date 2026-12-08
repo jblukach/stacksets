@@ -40,7 +40,20 @@ def handler(event, context):
     client = boto3.client('s3')
     client.upload_file('/tmp/organization.yaml', os.environ['S3_BUCKET'], 'organization.yaml')
 
+    root = boto3.client('ssm', region_name='us-east-2').get_parameter(
+        Name='/organization/ou'
+    )['Parameter']['Value']
+
+    operation = boto3.client('cloudformation', region_name='us-east-2').update_stack_set(
+        StackSetName='organizations',
+        TemplateURL='https://'+os.environ['S3_BUCKET']+'.s3.us-east-2.amazonaws.com/organization.yaml',
+        DeploymentTargets={'OrganizationalUnitIds': [root]},
+        Regions=['us-east-1', 'us-east-2', 'us-west-2'],
+        CallAs='DELEGATED_ADMIN'
+    )
+    print('Started organizations StackSet update: '+operation['OperationId'])
+
     return {
         'statusCode': 200,
-        'body': json.dumps('Completed!')
+        'body': json.dumps('StackSet update started: '+operation['OperationId'])
     }

@@ -13,6 +13,8 @@ AWS CDK Python app that provides two organization-wide automations and a GitHub 
 | `StacksetsPackages` | us-east-2 | Lambda that builds Python Lambda layers and uploads them to the three regional buckets |
 | `StacksetsStack` | us-east-2 | GitHub Actions OIDC provider and IAM role for CI/CD deployments |
 
+The app's tags are also applied to each CloudFormation stack, so CloudFormation can propagate them to supported resources, including CDK-generated custom-resource handlers.
+
 ## Lambda Schedules
 
 Both Lambdas run every **Sunday at 11:00 UTC**.
@@ -43,6 +45,25 @@ The organization Lambda calls AWS Organizations, then writes a CloudFormation te
 
 - `/organization/id` — organization ID
 - `/account/<name>` — account ID for each member account
+
+After uploading the template, the Lambda starts an update of the existing service-managed `organizations` StackSet as a delegated administrator. It targets the root in the us-east-2 `/organization/ou` parameter across us-east-1, us-east-2, and us-west-2. The update runs asynchronously; check the logged operation ID in CloudFormation for its outcome.
+
+The Lambda role requires:
+
+- `organizations:DescribeOrganization` and `organizations:ListAccounts` to generate the template.
+- `organizations:ListDelegatedAdministrators` so CloudFormation can validate delegated-administrator access.
+- `s3:PutObject` and `s3:GetObject` for the template bucket.
+- `ssm:GetParameter` for `/organization/ou` in us-east-2.
+- `cloudformation:UpdateStackSet` on all three resource categories:
+  - The regional `organizations` StackSet ARN.
+  - Its regionless `stackset-target` ARNs.
+  - The public `AWS::SSM::Parameter` type ARN in each target region: `arn:aws:cloudformation:REGION::type/resource/AWS-SSM-Parameter`.
+
+After changing these permissions, redeploy the Lambda's stack before rerunning it:
+
+```bash
+cdk deploy StacksetsOrganization --profile stack
+```
 
 ## Prerequisites
 
