@@ -95,7 +95,7 @@ class StacksetsOrganization(Stack):
 
         compute = _lambda.Function(
             self, 'compute',
-            runtime = _lambda.Runtime.PYTHON_3_13,
+            runtime = _lambda.Runtime.PYTHON_3_15,
             architecture = _lambda.Architecture.ARM_64,
             code = _lambda.Code.from_asset('organization'),
             timeout = Duration.seconds(900),
@@ -118,7 +118,7 @@ class StacksetsOrganization(Stack):
             self, 'event',
             schedule = _events.Schedule.cron(
                 minute = '0',
-                hour = '11',
+                hour = '10',
                 month = '*',
                 week_day = 'SUN',
                 year = '*'

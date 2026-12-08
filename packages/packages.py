@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import zipfile
 
 def handler(event, context):
@@ -13,15 +14,11 @@ def handler(event, context):
     os.environ['UV_PYTHON_DOWNLOADS'] = 'never'
 
     packages = []
-    packages.append('beautifulsoup4')
     packages.append('dnspython')
     packages.append('duckdb')
     packages.append('fastmcp')
     packages.append('mangum')
     packages.append('maxminddb')
-    packages.append('netaddr')
-    packages.append('requests')
-    packages.append('smartopen')
     packages.append('uv')
     packages.append('whoisit')
 
@@ -51,7 +48,7 @@ def handler(event, context):
             'pip',
             'install',
             '--python',
-            '/var/lang/bin/python3.13',
+            sys.executable,
             '--target',
             install_target,
             install_package

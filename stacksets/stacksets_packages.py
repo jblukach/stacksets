@@ -55,10 +55,11 @@ class StacksetsPackages(Stack):
                 _lambda.Architecture.ARM_64
             ],
             compatible_runtimes = [
-                _lambda.Runtime.PYTHON_3_13
+                _lambda.Runtime.PYTHON_3_15
             ],
             removal_policy = RemovalPolicy.DESTROY
         )
+        self.uv = uv
 
     ### IAM ROLE ###
 
@@ -92,7 +93,7 @@ class StacksetsPackages(Stack):
 
         packages = _lambda.Function(
             self, 'packages',
-            runtime = _lambda.Runtime.PYTHON_3_13,
+            runtime = _lambda.Runtime.PYTHON_3_15,
             architecture = _lambda.Architecture.ARM_64,
             code = _lambda.Code.from_asset('packages'),
             handler = 'packages.handler',
@@ -121,7 +122,7 @@ class StacksetsPackages(Stack):
             self, 'event',
             schedule = _events.Schedule.cron(
                 minute = '0',
-                hour = '11',
+                hour = '10',
                 month = '*',
                 week_day = 'SUN',
                 year = '*'

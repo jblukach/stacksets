@@ -1,0 +1,93 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).parents[1]
+PACKAGES = {'dnspython', 'duckdb', 'fastmcp', 'mangum', 'maxminddb', 'whoisit'}
+
+
+class LayersInspectorTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as output:
+            environment = os.environ.copy()
+            environment['CDK_OUTDIR'] = output
+            environment['CDK_CONTEXT_JSON'] = json.dumps(json.loads((ROOT / 'cdk.json').read_text())['context'])
+            result = subprocess.run(
+                [sys.executable, 'app.py'],
+                cwd=ROOT, env=environment, capture_output=True, text=True
+            )
+            if result.returncode:
+                raise RuntimeError(f'CDK synth failed:\n{result.stdout}\n{result.stderr}')
+            cls.manifest = json.loads((Path(output) / 'manifest.json').read_text())
+            cls.layers = json.loads((Path(output) / 'StacksetsLayers.template.json').read_text())
+            cls.packages = json.loads((Path(output) / 'StacksetsPackages.template.json').read_text())
+            cls.inspector = json.loads((Path(output) / 'StacksetsInspector.template.json').read_text())
+            cls.organization = json.loads((Path(output) / 'StacksetsOrganization.template.json').read_text())
+
+    def test_six_package_layers(self):
+        layers = {
+            resource['Properties']['LayerName']: resource['Properties']
+            for resource in self.layers['Resources'].values()
+            if resource['Type'] == 'AWS::Lambda::LayerVersion'
+        }
+        self.assertEqual(set(layers), PACKAGES)
+        for name, layer in layers.items():
+            self.assertEqual(layer['Content'], {
+                'S3Bucket': 'packages-use2-lukach-io', 'S3Key': name + '.zip'
+            })
+            self.assertEqual(layer['CompatibleArchitectures'], ['arm64'])
+            self.assertEqual(layer['CompatibleRuntimes'], ['python3.15'])
+
+    def test_inspector_functions_reference_each_layer_and_are_not_excluded(self):
+        artifacts = self.manifest['artifacts']
+        inspector = artifacts['StacksetsInspector']
+        self.assertNotIn('InspectorExclusion', inspector['properties']['tags'])
+        self.assertTrue({'StacksetsLayers', 'StacksetsPackages'} <= set(inspector['dependencies']))
+
+        functions = {
+            logical_id: resource for logical_id, resource in self.inspector['Resources'].items()
+            if resource['Type'] == 'AWS::Lambda::Function'
+        }
+        self.assertEqual(len(functions), 7)
+        referenced = set()
+        for logical_id, function in functions.items():
+            props = function['Properties']
+            self.assertEqual(props['Runtime'], 'python3.15')
+            self.assertEqual(props['Architectures'], ['arm64'])
+            self.assertNotIn('InspectorExclusion', {tag['Key'] for tag in props['Tags']})
+            self.assertEqual(len(props['Layers']), 1)
+            reference = props['Layers'][0]['Fn::GetStackOutput']
+            self.assertIn(reference['StackName'], ('StacksetsPackages', 'StacksetsLayers'))
+            source = self.packages if reference['StackName'] == 'StacksetsPackages' else self.layers
+            layer_id = source['Outputs'][reference['OutputName']]['Value']['Ref']
+            layer = source['Resources'][layer_id]['Properties']
+            name = layer['LayerName']
+            self.assertTrue(logical_id.startswith(name))
+            self.assertEqual(props['FunctionName'], name)
+            self.assertEqual(reference['StackName'], 'StacksetsPackages' if name == 'uv' else 'StacksetsLayers')
+            self.assertEqual(props['Description'], layer['Description'])
+            referenced.add(name)
+        self.assertEqual(referenced, PACKAGES | {'uv'})
+
+        role = next(resource for resource in self.inspector['Resources'].values()
+                    if resource['Type'] == 'AWS::IAM::Role')
+        self.assertIn({'Key': 'InspectorExclusion', 'Value': 'LambdaStandardScanning'},
+                      role['Properties']['Tags'])
+        for stack in ('StacksetsPackages', 'StacksetsOrganization'):
+            self.assertEqual(artifacts[stack]['properties']['tags']['InspectorExclusion'],
+                             'LambdaStandardScanning')
+        for template in (self.packages, self.organization):
+            function = next(resource for resource in template['Resources'].values()
+                            if resource['Type'] == 'AWS::Lambda::Function')
+            self.assertIn({'Key': 'InspectorExclusion', 'Value': 'LambdaStandardScanning'},
+                          function['Properties']['Tags'])
+
+
+if __name__ == '__main__':
+    unittest.main()
